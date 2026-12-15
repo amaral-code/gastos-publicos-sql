@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.env
+# zips da CGU (9 MB, com nome de servidor): extrair/cgu.py baixa de novo
+dados/bruto/
