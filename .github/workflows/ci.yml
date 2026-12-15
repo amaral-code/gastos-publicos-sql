@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  # lint antes de tudo: erro de import quebra aqui, e não no meio da carga
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - run: pip install ruff==0.17.6
+      - run: ruff check .
+
+  sql:
+    runs-on: ubuntu-latest
+    # banco descartável a cada execução, com a amostra que está no repositório
+    # (10% das unidades, pseudonimizada, 1 MB). Os zips da CGU não entram no CI.
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: gastos
+          POSTGRES_PASSWORD: gastos
+          POSTGRES_DB: gastos
+          # mesma collation do banco em que RESPOSTAS_AMOSTRA.md foi gerado:
+          # com outra, ORDER BY de texto pode mudar de ordem e o diff falha
+          POSTGRES_INITDB_ARGS: --locale=C --encoding=UTF8
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: "5432"
+      PGUSER: gastos
+      PGPASSWORD: gastos
+      PGDATABASE: gastos
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Montar e carregar a amostra
+        run: python banco.py --amostra
+      # o teste dos dados completos é pulado aqui (sem os arquivos da CGU)
+      - run: pytest -q -rs
+      # as respostas da amostra precisam ser as que o código produz hoje
+      - run: python responder.py --markdown amostra && git diff --exit-code RESPOSTAS_AMOSTRA.md
